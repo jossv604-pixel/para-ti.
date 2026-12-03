@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Para ti</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌷</text></svg>">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500&family=Caveat:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{--bg1:#2a1220;--bg2:#0e0509;--ink:#3b2a2a;--paper:#fbf3e6;--rose:#e8557a;--txt:#fbeee8;
+ box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(ellipse at 50% 35%,var(--bg1),var(--bg2) 75%);color:var(--txt);font-family:'Cormorant Garamond',Georgia,serif;overflow:hidden;touch-action:none}
+canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
+#hint{position:fixed;left:0;right:0;bottom:calc(8% + env(safe-area-inset-bottom,0px));text-align:center;font-size:1.5rem;font-style:italic;letter-spacing:.03em;transition:opacity .8s;pointer-events:none}
+#hint small{display:block;font-size:1rem;opacity:.6;margin-top:.3rem}
+#letter{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity 1.6s;padding:20px;box-sizing:border-box}
+#letter.on{opacity:1;pointer-events:auto}
+#paper{background:var(--paper);color:var(--ink);max-width:520px;width:100%;max-height:82vh;overflow:auto;padding:2.2rem 2rem;border-radius:4px;box-shadow:0 30px 80px rgba(0,0,0,.6);font-family:'Caveat',cursive;font-size:1.55rem;line-height:1.45;background-image:repeating-linear-gradient(transparent 0 2.2rem,rgba(150,100,100,.12) 2.2rem calc(2.2rem + 1px))}
+#paper h2{font-family:'Cormorant Garamond',serif;font-style:italic;font-weight:500;font-size:2.1rem;margin:0 0 1rem;color:#a8294d}
+#paper p{margin:0 0 .8rem;white-space:pre-wrap}
+#paper .firma{text-align:right;color:#a8294d;margin-top:1.2rem}
+@media(prefers-reduced-motion:reduce){#letter{transition:none}}
+</style>
+</head>
+<body>
+<div id="hint">Toca el ramo<small>y arrástralo para verlo girar</small></div>
+<div id="letter"><div id="paper"><h2 id="to"></h2><div id="body"></div><p class="firma" id="from"></p></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* ====== PERSONALIZA AQUÍ ====== */
+const PARA   = "Mi amor, mi vida, mi todo 💗 ";
+const DE     = "Jhosito, con muchismo amor 💗";
+const CARTA  = "Quise regalarte flores que nunca se marchiten, son tulipanes de las que te gustan mi amor.\n\nCada pétalo es una razón por la que te quiero: tu carita, tu voz, la calma que me das cuando todo no esta bien en mi.\n\nGracias por seguir mejorando por nosotros, quiero que seas mi todo en este mundo.\n\nTe amo.";
+/* ================================ */
+
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(40,innerWidth/innerHeight,.1,100);
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputEncoding=THREE.sRGBEncoding;
+document.body.prepend(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffe6ee,0x2a1020,.9));
+const sun=new THREE.DirectionalLight(0xfff0e0,1.1);sun.position.set(3,6,5);sun.castShadow=true;
+sun.shadow.mapSize.set(1024,1024);scene.add(sun);
+const rim=new THREE.PointLight(0xff7aa0,.8,20);rim.position.set(-4,2,-3);scene.add(rim);
+
+const bouquet=new THREE.Group();scene.add(bouquet);
+
+/* --- Pétalo: esfera con punta --- */
+function petalGeo(){
+  const g=new THREE.SphereGeometry(1,28,20),p=g.attributes.position;
+  for(let i=0;i<p.count;i++){
+    let x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+    const t=Math.max(0,y);
+    x*=1-.6*t*t; z*=1-.3*t;
+    z+=-.18*x*x;            // curvatura cóncava
+    p.setXYZ(i,x,y,z);
+  }
+  g.computeVertexNormals();return g;
+}
+const PG=petalGeo();
+const colors=[0xe8557a,0xf06a8d,0xd93d68,0xf58aa5,0xe04870,0xff9bb5,0xcf3560];
+const tulips=[];
+
+function makeTulip(c,pos,s){
+  const mat=new THREE.MeshStandardMaterial({color:c,roughness:.45,metalness:0,side:THREE.DoubleSide});
+  const head=new THREE.Group(),petals=[];
+  for(let i=0;i<6;i++){
+    const inner=i>=3, a=(i%3)*Math.PI*2/3+(inner?Math.PI/3:0);
+    const holder=new THREE.Group();holder.rotation.y=a;
+    const pivot=new THREE.Group();pivot.position.z=inner?.06:.13;
+    const m=new THREE.Mesh(PG,mat);m.scale.set(.34,.62,.2);m.position.y=.58;m.castShadow=true;
+    pivot.add(m);holder.add(pivot);head.add(holder);
+    petals.push({pivot,closed:inner?-.02:.06,open:inner?.5:.85+Math.random()*.1});
+  }
+  const st=new THREE.Mesh(new THREE.CylinderGeometry(.03,.05,.3,8),new THREE.MeshStandardMaterial({color:0xe9c64b,roughness:.6}));
+  st.position.y=.2;head.add(st);
+  // tallo
+  const top=pos.clone();
+  const curve=new THREE.CatmullRomCurve3([new THREE.Vector3(0,-2.2,0),new THREE.Vector3(pos.x*.25,-.9,pos.z*.25),top]);
+  const stem=new THREE.Mesh(new THREE.TubeGeometry(curve,24,.045,8),new THREE.MeshStandardMaterial({color:0x3f7d3a,roughness:.7}));
+  stem.castShadow=true;bouquet.add(stem);
+  // hoja
+  const leaf=new THREE.Mesh(PG,new THREE.MeshStandardMaterial({color:0x4a8f42,roughness:.6,side:THREE.DoubleSide}));
+  const lp=curve.getPoint(.3);leaf.position.copy(lp);leaf.scale.set(.16,.9,.04);
+  leaf.rotation.set(0,Math.atan2(pos.x,pos.z),.5);leaf.position.y+=.6;bouquet.add(leaf);
+  head.position.copy(top);
+  head.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),curve.getTangent(1).normalize());
+  head.scale.setScalar(s);bouquet.add(head);
+  tulips.push({petals});
+}
+const spots=[[0,1.0,0,1.15],[.55,.75,.2,1],[-.55,.7,.25,1],[.2,.65,-.55,1.05],[-.35,.6,-.5,1],[1.05,.2,-.1,.95],[-1.05,.25,0,.95],[.1,.35,.85,.95],[.75,.3,.65,.9],[-.8,.3,.6,.9]];
+spots.forEach((s,i)=>makeTulip(colors[i%colors.length],new THREE.Vector3(s[0],s[1],s[2]),s[3]));
+
+/* --- Papel y lazo --- */
+const wrap=new THREE.Mesh(new THREE.ConeGeometry(1.35,2.1,40,1,true),new THREE.MeshStandardMaterial({color:0xd8b98a,roughness:.9,side:THREE.DoubleSide,flatShading:true}));
+wrap.rotation.x=Math.PI;wrap.position.y=-1.35;wrap.castShadow=true;bouquet.add(wrap);
+const ribbon=new THREE.Mesh(new THREE.TorusGeometry(.62,.07,12,48),new THREE.MeshStandardMaterial({color:0xb81f4a,roughness:.35}));
+ribbon.rotation.x=Math.PI/2;ribbon.position.y=-1.55;bouquet.add(ribbon);
+const floor=new THREE.Mesh(new THREE.CircleGeometry(4,48),new THREE.ShadowMaterial({opacity:.35}));
+floor.rotation.x=-Math.PI/2;floor.position.y=-2.45;floor.receiveShadow=true;scene.add(floor);
+bouquet.position.y=-.1;
+
+/* --- Carta 3D --- */
+function letterTex(){
+  const c=document.createElement('canvas');c.width=512;c.height=340;const x=c.getContext('2d');
+  x.fillStyle='#fbf3e6';x.fillRect(0,0,512,340);
+  x.strokeStyle='#d9b9a8';x.lineWidth=4;x.strokeRect(14,14,484,312);
+  x.fillStyle='#c4375f';x.font='bold 120px serif';x.textAlign='center';x.fillText('♥',256,170);
+  x.fillStyle='#6b4a48';x.font='italic 44px Georgia';x.fillText('Para '+PARA.toLowerCase(),256,270);
+  const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;return t;
+}
+const card=new THREE.Mesh(new THREE.PlaneGeometry(1.5,1),new THREE.MeshBasicMaterial({map:letterTex(),side:THREE.DoubleSide}));
+card.position.set(0,-.9,.1);card.visible=false;scene.add(card);
+
+/* --- Pétalos que caen --- */
+const falling=[];
+function spawnPetal(){
+  const m=new THREE.Mesh(PG,new THREE.MeshStandardMaterial({color:colors[Math.random()*colors.length|0],roughness:.5,side:THREE.DoubleSide}));
+  m.scale.set(.1,.18,.04);m.position.set((Math.random()-.5)*6,4.5,(Math.random()-.5)*3);
+  m.userData={v:.35+Math.random()*.4,r:new THREE.Vector3(Math.random(),Math.random(),Math.random()).multiplyScalar(2),ph:Math.random()*6};
+  scene.add(m);falling.push(m);
+}
+
+/* --- Interacción y animación --- */
+let state='idle',t0=0,rotY=0,vel=.004,drag=false,lastX=0;
+const hint=document.getElementById('hint');
+const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+const dom=renderer.domElement;
+dom.addEventListener('pointerdown',e=>{drag=true;lastX=e.clientX;dom.setPointerCapture(e.pointerId);});
+dom.addEventListener('pointermove',e=>{if(drag){vel=(e.clientX-lastX)*.008;rotY+=vel;lastX=e.clientX;}});
+dom.addEventListener('pointerup',e=>{
+  drag=false;
+  if(state==='idle'&&Math.abs(e.clientX-lastX)<6){state='opening';t0=clock.getElapsedTime();hint.style.opacity=0;}
+});
+const clock=new THREE.Clock();
+function resize(){
+  camera.aspect=innerWidth/innerHeight;
+  camera.position.set(0,1.2,innerWidth<innerHeight?11:8.2);
+  camera.lookAt(0,.2,0);camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);
+}
+addEventListener('resize',resize);resize();
+
+function typeLetter(){
+  document.getElementById('to').textContent=PARA+',';
+  document.getElementById('from').textContent=DE;
+  const el=document.getElementById('body');let i=0;
+  document.getElementById('letter').classList.add('on');
+  (function step(){el.textContent=CARTA.slice(0,i++);if(i<=CARTA.length)setTimeout(step,38);})();
+}
+
+function loop(){
+  requestAnimationFrame(loop);
+  const t=clock.getElapsedTime();
+  if(!drag){vel*=.97;rotY+=vel+.0015;}
+  bouquet.rotation.y=rotY;
+  bouquet.position.y=-.1+Math.sin(t*.8)*.04;
+  if(state==='idle'){
+    tulips.forEach((tp,i)=>tp.petals.forEach(p=>p.pivot.rotation.x=p.closed+Math.sin(t*1.2+i)*.015));
+  }
+  if(state==='opening'||state==='rising'||state==='done'){
+    const k=state==='opening'?Math.min((t-t0)/3.5,1):1;
+    tulips.forEach((tp,i)=>{
+      const kk=ease(Math.min(Math.max(k*1.25-i*.025,0),1));
+      tp.petals.forEach(p=>p.pivot.rotation.x=p.closed+(p.open-p.closed)*kk);
+    });
+    if(state==='opening'&&k>=1){state='rising';t0=t;card.visible=true;}
+    if(Math.random()<.08&&falling.length<40)spawnPetal();
+  }
+  if(state==='rising'){
+    const k=ease(Math.min((t-t0)/2.8,1));
+    card.position.set(0,-.9+k*2.6,.1+k*3.2);
+    card.rotation.set(-.25*(1-k),0,Math.sin(k*Math.PI)*.12);
+    card.scale.setScalar(1+k*.5);
+    if(k>=1){state='done';setTimeout(typeLetter,700);}
+  }
+  falling.forEach((m,i)=>{
+    m.position.y-=m.userData.v*.016;
+    m.position.x+=Math.sin(t+m.userData.ph)*.004;
+    m.rotation.x+=m.userData.r.x*.016;m.rotation.y+=m.userData.r.y*.016;
+    if(m.position.y<-2.4){scene.remove(m);falling.splice(i,1);}
+  });
+  renderer.render(scene,camera);
+}
+loop();
+</script>
+</body>
+</html>
